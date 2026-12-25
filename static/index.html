@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090a0c">
+  <meta name="referrer" content="no-referrer">
+  <title>DocIntel — Document Intelligence System</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="preload" as="font" href="/esbuild-medium.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <input type="file" id="files" multiple accept=".pdf,.docx,.xlsx,.csv,.txt,.md" hidden>
+  <main>
+    <div id="scene" aria-hidden="true">
+      <div class="art">
+        <video muted loop playsinline preload="auto" poster="/hero-poster.webp" src="/hero.webm"></video>
+        <div id="mask"></div>
+      </div>
+    </div>
+    <header>
+      <a href="./" class="logo"><img src="/mark.svg" width="34" height="34" alt="">DocIntel</a>
+      <nav aria-label="Workspace">
+        <button id="helpButton" aria-label="How it works"><i data-icon="help"></i><span>How it works</span></button>
+        <button class="outline" id="libraryButton"><i data-icon="folder"></i>Library <span id="count">0</span></button>
+      </nav>
+    </header>
+    <section class="hero">
+      <h1>Document<br>Intelligence</h1>
+      <p>Ask questions, summarize files, and compare documents with citations from your sources.</p>
+      <button class="primary" data-upload><i data-icon="upload"></i>Upload documents</button>
+      <button id="motion" class="round" aria-label="Pause animation"><i data-icon="pause"></i></button>
+    </section>
+    <section id="desk" aria-label="Document workspace">
+      <div class="bar">
+        <div class="tabs" role="group" aria-label="Analysis mode">
+          <button data-mode="chat" aria-pressed="true"><i data-icon="chat"></i>Chat</button>
+          <button data-mode="summary" aria-pressed="false"><i data-icon="summary"></i>Summary</button>
+          <button data-mode="compare" aria-pressed="false"><i data-icon="compare"></i>Compare</button>
+          <span id="line"></span>
+        </div>
+        <div id="chatOptions">
+          <button id="clear" hidden title="Start a new chat" aria-label="New chat"><i data-icon="newChat"></i><span>New chat</span></button>
+          <button id="expand" title="Expand workspace" aria-label="Expand workspace" aria-pressed="false"><i data-icon="expand"></i></button>
+        </div>
+      </div>
+      <div id="panel">
+        <div id="selection" hidden>
+          <div class="row"><strong id="selectionLabel"></strong><button data-upload><i data-icon="plus"></i>Add files</button></div>
+          <div id="choices"></div>
+        </div>
+        <button id="empty" data-upload>
+          <span class="papers" aria-hidden="true">
+            <span class="paper blue"><b>DOC</b></span>
+            <span class="paper green"><b>XLS</b></span>
+            <span class="paper red"><b>PDF</b></span>
+          </span>
+          <span id="dropLabel">Drop documents here or <u>browse files</u></span>
+          <small>PDF, DOCX, XLSX, CSV, TXT, MD <em>·</em> 25 MB per file</small>
+        </button>
+        <div id="welcome" hidden>
+          <img alt="" width="38" height="38" src="/mark.svg">
+          <h2>What would you like to know?</h2>
+          <div id="suggestions">
+            <button type="button" data-prompt="What are the main takeaways?"><i data-icon="summary"></i>Key takeaways</button>
+            <button type="button" data-prompt="Find the most important figures and explain each briefly."><i data-icon="chart"></i>Key figures</button>
+            <button type="button" data-prompt="List the important dates and deadlines."><i data-icon="date"></i>Important dates</button>
+          </div>
+        </div>
+        <div id="results" role="log" aria-label="Answers"></div>
+        <div id="messages" role="status"></div>
+        <form id="composer">
+          <div id="ask">
+            <textarea rows="1" id="question" aria-label="Question" maxlength="2000" placeholder="Ask a question about your documents…"></textarea>
+            <div class="toolrow">
+              <button type="button" class="round" data-upload title="Attach documents" aria-label="Attach documents"><i data-icon="plus"></i></button>
+              <button type="button" id="scope" hidden title="Choose documents" aria-haspopup="dialog"><i data-icon="summary"></i><span></span><i data-icon="down"></i></button>
+              <button type="button" aria-pressed="false" id="web" title="Send your question to Tavily for web results" aria-label="Web search"><i data-icon="globe"></i><span>Web search</span></button>
+              <button class="round" type="submit" id="send" aria-label="Send question" title="Send question (Enter)"><i data-icon="arrow"></i></button>
+            </div>
+          </div>
+          <div id="actions" hidden>
+            <input id="focus" aria-label="Comparison focus (optional)" maxlength="500" placeholder="Comparison focus (optional)">
+            <button type="submit" id="run" class="primary"></button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+  <dialog id="picker" aria-labelledby="pickerTitle">
+    <div class="row"><h2 id="pickerTitle">Chat sources</h2><button class="round" data-close aria-label="Close sources"><i data-icon="close"></i></button></div>
+    <p>Choose which documents to search for your next question.</p>
+    <div id="pickerContent"></div>
+    <button data-close class="primary">Done</button>
+  </dialog>
+  <dialog id="evidence" aria-labelledby="sourceTitle">
+    <div class="row"><h2 id="sourceTitle">Sources</h2><button class="round" data-close aria-label="Close citations"><i data-icon="close"></i></button></div>
+    <div id="references"></div>
+  </dialog>
+  <dialog id="library" aria-labelledby="libraryTitle">
+    <div class="row"><h2 id="libraryTitle">Document library</h2><button class="round" data-close aria-label="Close library"><i data-icon="close"></i></button></div>
+    <p>Adding or removing files clears the current chat and analysis.</p>
+    <div id="fileList"></div>
+    <button class="primary" data-upload><i data-icon="upload"></i>Upload documents</button>
+  </dialog>
+  <dialog id="help" aria-labelledby="helpTitle">
+    <div class="row"><h2 id="helpTitle">How it works</h2><button class="round" data-close aria-label="Close help"><i data-icon="close"></i></button></div>
+    <h3>Choose your sources</h3>
+    <p>Drop files anywhere or use Upload documents. PDFs need selectable text. Manage files in the library. Changing the library resets chat and analysis.</p>
+    <h3>Ask, summarize, or compare</h3>
+    <p>Chat searches selected files. Summary uses one file. Compare uses two to five files and can focus on a topic. Expand the sources below an answer to check excerpts.</p>
+    <h3>Where your data goes</h3>
+    <p>Files are processed locally in memory. Analysis sends your prompt and relevant text to Claude. Web search sends your question to Tavily and can be used without files. Sessions expire after two hours of inactivity or a server restart.</p>
+  </dialog>
+  <div id="drop" hidden>Drop files to add them to your library</div>
+</body>
+</html>

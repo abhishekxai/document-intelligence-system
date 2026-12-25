@@ -2,4 +2,4 @@
 __pycache__/
 *.py[cod]
 .[eE][nN][vV]
-.streamlit/secrets.toml
+secrets.toml
