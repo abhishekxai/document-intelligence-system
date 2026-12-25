@@ -33,7 +33,7 @@ from starlette.staticfiles import StaticFiles
 
 from documents import Document, DocumentError, read_document
 from rag import (MAX_COMPARISON_FILES, Analyst, Answer, CompletionError, PassageIndex,
-                 Progress, direct_reply, split_text, summary_body, without_tags)
+                 Progress, counted, direct_reply, split_text, summary_body, without_tags)
 from web_search import SearchError, search_web
 
 
@@ -124,8 +124,13 @@ class Workspace:
             raise DocumentError("Enter a question of up to 2,000 characters.")
         question = question.strip()
         previous = self.turns[-1] if self.turns else None
+        if ids:
+            analyst.report("status", "Searching " + (self.documents[ids[0]].name if len(ids) == 1
+                                                     else counted(len(ids), "file")))
         passages = self.index.retrieve(question, set(ids), previous[0] if previous else "",
                                        previous[1].sources if previous else ())
+        if ids:
+            analyst.report("update", f"Found {counted(len(passages), 'passage')} to check")
         history = json.dumps([
             {"question": next(split_text(q, limit=180), ""),
              "answer": next(split_text(a.text, limit=230), "")}
@@ -136,12 +141,15 @@ class Workspace:
         if data.get("web") is True:
             if not SEARCH_KEY:
                 raise DocumentError("Set TAVILY_API_KEY in .env to enable web search.")
+            analyst.report("status", "Searching the web")
             try:
                 sources = search_web(question, SEARCH_KEY)
                 if not sources:
                     notice = "Tavily returned no results."
+                analyst.report("update", f"Found {counted(len(sources), 'web result')}")
             except SearchError as exc:
                 notice = str(exc)
+                analyst.report("update", "Web search unavailable")
         if not (passages or sources):
             raise DocumentError(notice or "Choose a document or turn on web search.")
         answer = analyst.chat(question, passages, history, web_sources=sources)
@@ -280,7 +288,7 @@ async def stream_analysis(workspace: Workspace, action: str, data: dict, client:
             last_update = now
             event = {"html": preview_html(action, data, text)}
         else:
-            event = {"status": value}
+            event = {kind: value}
         loop.call_soon_threadsafe(events.put_nowait, event)
 
     async def produce():

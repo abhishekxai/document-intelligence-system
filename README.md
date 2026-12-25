@@ -32,7 +32,7 @@ Restart the server after changing keys. Open [DocIntel](http://127.0.0.1:8501) a
 - **Summary** starts with the main finding, followed by up to five key points. Supporting passages are available through the source button. Longer documents are summarized in sections before those notes are combined.
 - **Compare** covers two to five files in a side-by-side Markdown table, followed by key agreements, differences, and gaps. You can enter a focus such as pricing, timelines, or policy changes.
 
-Chat, summaries, and comparisons stream into the workspace as Claude writes. Large files show reading progress while intermediate notes are generated. Repeating an unchanged summary or comparison reuses the stored result. The API also supports ordinary JSON responses for clients that omit the `Accept: application/x-ndjson` request header.
+Chat, summaries, and comparisons stream into the workspace as Claude writes. While you wait, each step appears as it happens: searching files, searching the web, reading passages, and thinking. Large files show which part is being read. Repeating an unchanged summary or comparison reuses the stored result. The API also supports ordinary JSON responses for clients that omit the `Accept: application/x-ndjson` request header.
 
 The local server keeps parsed documents, chat history, and cached analysis in memory. The browser stores a session identifier in tab session storage. Reloading restores the library and chat. Summary and comparison views reset on reload. Sessions expire after two idle hours and are removed on the next API request or server shutdown. Run one server process on the loopback address.
 

@@ -25,6 +25,7 @@ MAX_OUTPUT_TOKENS = 16000
 MAX_COMPARISON_FILES = 5
 PASSAGE_TOKENS = 640
 EVIDENCE_TOKENS = 12000
+# Kinds: "delta" adds answer text, "status" starts a step, "update" relabels the current step.
 Progress = Callable[[str, str], None]
 STOP_WORDS = frozenset(
     "a an and are as at be by can could did do does for from had has have how i in is it "
@@ -254,6 +255,10 @@ class Analyst:
         self.workflow_cache = workflow_cache
         self.progress = progress
 
+    def report(self, kind: str, value: str) -> None:
+        if self.progress:
+            self.progress(kind, value)
+
     def complete(self, prompt: str, *, intermediate: bool = False, reusable: bool = False) -> str:
         cacheable = intermediate or reusable
         key = hashlib.sha256(prompt.encode("utf-8")).hexdigest() if cacheable else ""
@@ -268,6 +273,7 @@ class Analyst:
             messages=[{"role": "user", "content": prompt}],
         )
         if self.progress and not intermediate:
+            self.report("status", "Thinking")
             with self.client.messages.stream(**args) as stream:
                 for delta in stream.text_stream:
                     self.progress("delta", delta)
@@ -302,6 +308,10 @@ class Analyst:
                 "snippet": next(split_text(source.text, limit=220), ""),
             }, ensure_ascii=False) for source in web_sources)
             web_evidence = f"\n\nWeb results (one JSON object per line):\n{snippets}"
+        reading = [counted(len(included), "passage")] if included else []
+        if web_sources:
+            reading.append(counted(len(web_sources), "web result"))
+        self.report("status", "Reading " + " and ".join(reading))
         reply = self.complete(
             "Return ONLY the requested answer in the user's language. Use history only to "
             "understand follow-ups. For a single fact, give just the requested value in **bold**. "
@@ -347,6 +357,7 @@ class Analyst:
         passages = index.for_documents({document.id for document in documents})
         groups = pack_blocks(passage.evidence() for passage in passages)
         if len(groups) == 1:
+            self.report("status", f"Reading {counted(len(documents), 'file')}")
             evidence = "\n".join(groups[0])
         else:
             budget = EVIDENCE_TOKENS // len(documents) - 100
@@ -374,6 +385,7 @@ class Analyst:
         if len(groups) == 1:
             evidence = "\n".join(groups[0])
             if token_count(evidence) <= budget:
+                self.report("status", f"Reading {document.name}")
                 return evidence
 
         name = json.dumps(document.name, ensure_ascii=False)
@@ -388,14 +400,18 @@ class Analyst:
 
         notes = []
         for number, group in enumerate(groups, 1):
-            if self.progress:
-                self.progress("status", f"Reading {document.name} · {number} of {len(groups)}")
+            part = f" · part {number} of {len(groups)}" if len(groups) > 1 else ""
+            self.report("status" if number == 1 else "update", f"Reading {document.name}{part}")
             notes.append(compact_note(reduce("\n".join(group))))
+        if len(notes) > 1 and token_count("\n\n".join(notes)) > budget:
+            self.report("status", "Combining findings")
         while len(notes) > 1 and token_count("\n\n".join(notes)) > budget:
             notes = [compact_note(reduce("\n\n".join(group))) for group in pack_blocks(notes)]
-        if self.progress:
-            self.progress("status", "Combining findings…")
         return "\n\n".join(notes)
+
+
+def counted(number: int, noun: str) -> str:
+    return f"{number} {noun}" + ("" if number == 1 else "s")
 
 
 def compact_note(note: str) -> str:

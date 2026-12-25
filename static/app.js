@@ -313,6 +313,38 @@ function assistant() {
   el.append(brand);
   return el;
 }
+// Shows each step the server reports. The current step pulses and finished steps get a check mark.
+function progressSteps(label) {
+  const el = node('ul',undefined,'thinking');
+  let current, provisional = true, started;
+  function start(text) {
+    if (current) {
+      current.className = 'done';
+      setIcon(current.firstChild,'check');
+      current.lastChild.remove();
+    }
+    current = node('li');
+    const time = node('small');
+    time.setAttribute('aria-hidden','true');
+    current.append(node('i'),node('span',text),time);
+    el.append(current);
+    started = Date.now();
+  }
+  start(label);
+  const timer = setInterval(() => {
+    const seconds = Math.floor((Date.now() - started) / 1000);
+    if (seconds >= 2) current.lastChild.textContent = seconds + 's';
+  },250);
+  return {
+    el,
+    update(event) {
+      if (event.status && !provisional) start(event.status);
+      else if (event.status || event.update) current.children[1].textContent = event.status || event.update;
+      if (event.status) provisional = false;
+    },
+    stop() { clearInterval(timer); }
+  };
+}
 function openSources(sources, index = 0) {
   const list = $('#references');
   list.replaceChildren();
@@ -515,14 +547,14 @@ $('#composer').onsubmit = event => {
     showDesk();
     return;
   }
-  const status = {chat: web ? 'Searching sources…' : 'Reading sources…', summary: 'Summarizing…', compare: 'Comparing documents…'};
+  const status = {chat: 'Sending your question', summary: 'Opening the document', compare: 'Opening the documents'};
   task('', async () => {
     const pending = assistant();
-    const thinking = node('div', status[mode], 'thinking');
+    const steps = progressSteps(status[mode]);
     const live = node('div', undefined, 'reply streaming');
     live.hidden = true;
     pending.setAttribute('aria-busy','true');
-    pending.append(thinking,live);
+    pending.append(steps.el,live);
     if (chat) {
       $('#welcome').hidden = true;
       question.value = '';
@@ -538,11 +570,15 @@ $('#composer').onsubmit = event => {
     let firstFrame = true;
     try {
       answer = await api(mode, params, event => {
-        if (event.status) thinking.textContent = event.status;
-        if (!event.html) return;
         const follow = results.scrollHeight - results.clientHeight - results.scrollTop < 50;
+        steps.update(event);
+        if (!event.html) {
+          if (chat && follow) results.scrollTop = results.scrollHeight;
+          return;
+        }
         const oldScroll = live.querySelector('.table-scroll')?.scrollLeft || 0;
-        thinking.hidden = true;
+        steps.stop();
+        steps.el.hidden = true;
         live.hidden = false;
         // The server renders only sanitized Markdown. Each frame replaces the current reply.
         live.innerHTML = event.html;
@@ -561,6 +597,8 @@ $('#composer').onsubmit = event => {
       }
       renderResults();
       throw error;
+    } finally {
+      steps.stop();
     }
     const follow = results.scrollHeight - results.clientHeight - results.scrollTop < 50;
     if (chat) {

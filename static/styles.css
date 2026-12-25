@@ -200,8 +200,15 @@ article{padding:0 0 24px;overflow:visible}
 #pickerContent #choices{display:grid;margin:18px 0 24px;max-height:46dvh;overflow:auto}
 #pickerContent label{padding:12px;gap:10px}
 #picker .primary{margin-left:auto;height:38px}
-.thinking{display:flex;gap:10px;align-items:center;color:#bfc1d3;font-size:14px}
-.thinking:before{content:'';width:8px;height:8px;border-radius:50%;background:#c2cbff;box-shadow:0 0 14px #8b97ff;animation:pulse .8s infinite alternate}
+.thinking{list-style:none;margin-top:0;margin-bottom:0;padding:0;display:grid;gap:9px;color:#e3e5f5;font-size:14px;line-height:20px}
+.thinking[hidden]{display:none}
+.thinking li{display:flex;gap:10px;align-items:center;min-width:0;animation:enter .22s ease-out}
+.thinking li>span{overflow-wrap:anywhere;min-width:0}
+.thinking i{flex:0 0 16px;width:16px;height:16px;display:grid;place-items:center}
+.thinking li:not(.done) i:before{content:'';width:8px;height:8px;border-radius:50%;background:#c2cbff;box-shadow:0 0 14px #8b97ff;animation:pulse .8s infinite alternate}
+.thinking .done{color:#a4a5b0}
+.thinking .done svg{width:15px;height:15px;color:#8cdac6}
+.thinking small{color:#a4a5b0;font-variant-numeric:tabular-nums}
 
 /* Chat starter and composer */
 #welcome{display:grid;justify-items:center;text-align:center;padding:38px 0 28px;gap:12px}

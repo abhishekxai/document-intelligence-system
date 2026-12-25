@@ -200,8 +200,26 @@ class WorkspaceTests(unittest.TestCase):
         self.complete.side_effect = app.CompletionError("Please retry.")
         response = self.client.post("/api/chat", json={"ids": [key], "question": "Revenue?"},
                                     headers={"Accept": "application/x-ndjson"})
-        self.assertEqual(response.json()["error"], "Please retry.")
+        events = [json.loads(line) for line in response.iter_lines()]
+        self.assertEqual(events[-1], {"error": "Please retry."})
         self.assertFalse(self.post("session")["turns"])
+
+    def test_chat_reports_each_step(self):
+        key = self.upload()["documents"][0]["id"]
+
+        def steps(**data):
+            response = self.client.post("/api/chat", json={"question": "Revenue?", **data},
+                                        headers={"Accept": "application/x-ndjson"})
+            return [event for event in map(json.loads, response.iter_lines()) if "answer" not in event]
+
+        self.search.return_value = (WebSource("W1", "Title", "https://example.com", "Text"),)
+        self.assertEqual(steps(ids=[key], web=True)[:4], [
+            {"status": "Searching report.txt"}, {"update": "Found 1 passage to check"},
+            {"status": "Searching the web"}, {"update": "Found 1 web result"},
+        ])
+        self.assertEqual(steps(ids=[], web=True)[0], {"status": "Searching the web"})
+        self.search.side_effect = SearchError("Down")
+        self.assertIn({"update": "Web search unavailable"}, steps(ids=[key], web=True))
 
 
 class StreamingTests(unittest.TestCase):
@@ -236,8 +254,11 @@ class StreamingTests(unittest.TestCase):
         ]:
             with self.subTest(action=action):
                 events = self.generate(action, ["Revenue", " **$400** [S1]."], **data)
-                self.assertIn("Revenue", events[0]["html"])
-                self.assertNotIn("$400", events[0]["html"])
+                self.assertIn("status", events[0])
+                text = [event["html"] for event in events if "html" in event]
+                self.assertEqual(events[events.index({"html": text[0]}) - 1], {"status": "Thinking"})
+                self.assertIn("Revenue", text[0])
+                self.assertNotIn("$400", text[0])
                 self.assertIn("<strong>$400</strong>", events[-1]["answer"]["html"])
                 self.assertEqual(events[-1]["answer"]["sources"][0]["ref"], "S1")
         self.assertEqual(self.sdk.messages.stream.call_count, 3)
@@ -258,7 +279,8 @@ class StreamingTests(unittest.TestCase):
         self.sdk.messages.create.return_value = SimpleNamespace(
             stop_reason="end_turn", content=[SimpleNamespace(type="text", text="Private intermediate notes [S1]")])
         events = self.generate("summary", ["Sales", " increased [S1]."], ids=[key])
-        self.assertIn("status", events[0])
+        self.assertIn("part 1 of", events[0]["status"])
+        self.assertIn("part 2 of", events[1]["update"])
         self.assertNotIn("Private intermediate notes", str(events))
         self.assertIn("Sales increased.", events[-1]["answer"]["text"])
 
