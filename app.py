@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import base64
-import binascii
+from collections import deque
 from contextlib import asynccontextmanager
 import hashlib
 import json
@@ -15,6 +14,7 @@ import secrets
 import threading
 import time
 from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -50,7 +50,10 @@ def setting(name: str) -> str:
 
 API_KEY = setting("ANTHROPIC_API_KEY")
 SEARCH_KEY = setting("TAVILY_API_KEY")
-PASSWORD = setting("APP_PASSWORD")
+# Hosted copies are public, so cap how much of the API credit visitors can use.
+VISITOR_HOURLY_LIMIT = int(setting("VISITOR_HOURLY_LIMIT") or 20)
+DAILY_LIMIT = int(setting("DAILY_LIMIT") or 200)
+AI_ACTIONS = frozenset({"chat", "summary", "compare"})
 # Render sets these variables for every web service.
 HOSTED = bool(os.getenv("RENDER"))
 PUBLIC_HOST = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
@@ -181,6 +184,45 @@ class Workspace:
         return render_answer(result)
 
 
+class UsageLimiter:
+    """Count AI requests per visitor and across the site. Counts reset when the server restarts."""
+
+    def __init__(self, hourly: int, daily: int):
+        self.hourly = hourly
+        self.daily = daily
+        self.day = None
+        self.total = 0
+        self.visitors: dict[str, deque[float]] = {}
+
+    def refuse(self, visitor: str) -> str:
+        """Record a request, or return the reason it is over a limit."""
+        today = datetime.now(timezone.utc).date()
+        if today != self.day:
+            self.day, self.total = today, 0
+        now = time.monotonic()
+        for key, times in list(self.visitors.items()):
+            while times and now - times[0] >= 3600:
+                times.popleft()
+            if not times:
+                del self.visitors[key]
+        if self.total >= self.daily:
+            return "This site has reached its daily limit. Please try again tomorrow."
+        times = self.visitors.get(visitor, deque())
+        if len(times) >= self.hourly:
+            minutes = max(1, round((3600 - now + times[0]) / 60))
+            return f"You have reached the hourly limit. Please try again in about {minutes} min."
+        times.append(now)
+        self.visitors[visitor] = times
+        self.total += 1
+        return ""
+
+
+def visitor_id(request: Request) -> str:
+    # Clients can forge X-Forwarded-For. Cloudflare, in front of Render, sets this header itself.
+    return request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "")
+
+
+limiter = UsageLimiter(VISITOR_HOURLY_LIMIT, DAILY_LIMIT)
 sessions: dict[str, Workspace] = {}
 
 
@@ -298,8 +340,10 @@ async def api(request: Request) -> JSONResponse | StreamingResponse:
                 data = json.loads(body)
                 if not isinstance(data, dict):
                     return error("Expected a JSON object.")
+                if HOSTED and action in AI_ACTIONS and (reason := limiter.refuse(visitor_id(request))):
+                    return error(reason, 429)
                 client = request.app.state.client
-                if action in {"chat", "summary", "compare"} and request.headers.get("accept") == "application/x-ndjson":
+                if action in AI_ACTIONS and request.headers.get("accept") == "application/x-ndjson":
                     return StreamingResponse(
                         stream_analysis(workspace, action, data, client),
                         media_type="application/x-ndjson",
@@ -313,38 +357,15 @@ async def api(request: Request) -> JSONResponse | StreamingResponse:
             workspace.updated = time.monotonic()
 
 
-class AccessGate:
-    """Require the shared password when one is set, and never serve a hosted copy without one."""
+class HealthCheck:
+    """Answer the platform's health check before host validation."""
 
     def __init__(self, app):
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http":
-            return await self.app(scope, receive, send)
-        if scope["path"] == "/healthz":
-            response = PlainTextResponse("ok")
-        elif HOSTED and not PASSWORD:
-            response = PlainTextResponse("Set APP_PASSWORD on the server to enable access.", status_code=503)
-        elif PASSWORD and not self.allowed(Request(scope).headers.get("authorization", "")):
-            response = PlainTextResponse("Password required.", status_code=401, headers={
-                "WWW-Authenticate": 'Basic realm="DocIntel", charset="UTF-8"', "Cache-Control": "no-store",
-            })
-        else:
-            response = self.app
-        await response(scope, receive, send)
-
-    @staticmethod
-    def allowed(header: str) -> bool:
-        scheme, _, value = header.partition(" ")
-        if scheme.lower() != "basic":
-            return False
-        try:
-            # Any username works. Only the shared password is checked.
-            _, _, password = base64.b64decode(value, validate=True).partition(b":")
-        except (binascii.Error, ValueError):
-            return False
-        return secrets.compare_digest(password, PASSWORD.encode())
+        healthy = scope["type"] == "http" and scope["path"] == "/healthz"
+        await (PlainTextResponse("ok") if healthy else self.app)(scope, receive, send)
 
 
 app = Starlette(
@@ -354,7 +375,7 @@ app = Starlette(
         Mount("/", StaticFiles(directory=ROOT / "static", html=True)),
     ],
     middleware=[
-        Middleware(AccessGate),
+        Middleware(HealthCheck),
         Middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", *filter(None, [PUBLIC_HOST])]),
     ],
 )

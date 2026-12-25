@@ -40,13 +40,12 @@ Updating the library starts a fresh conversation and clears analysis results so 
 
 ## Deploy on Render
 
-[Open the Render setup page](https://render.com/deploy?repo=https://github.com/abhishekxai/document-intelligence-system) and sign in. Render reads `render.yaml` and asks for three values:
+[Open the Render setup page](https://render.com/deploy?repo=https://github.com/abhishekxai/document-intelligence-system) and sign in. Render reads `render.yaml` and asks for two values:
 
 - `ANTHROPIC_API_KEY` for the AI features.
 - `TAVILY_API_KEY` for Web search.
-- `APP_PASSWORD`, a long password of your choice. Visitors enter it with any username. A hosted copy without one stays locked.
 
-Everyone with the password uses your API credits, so set a spending limit in the Claude Console. The free plan sleeps after 15 minutes without traffic, which clears documents and chats. Keep the service at one instance because sessions are held in memory. `APP_PASSWORD` is optional when you run the app locally.
+The hosted site is public and every visitor uses your API credits, so set a spending limit in the Claude Console. Hosted copies allow 20 AI requests per visitor per hour and 200 per day in total. Change these with the `VISITOR_HOURLY_LIMIT` and `DAILY_LIMIT` environment variables. The counts reset when the server restarts, and one request on a large file can make several Claude calls. The free plan sleeps after 15 minutes without traffic, which clears documents and chats. Keep the service at one instance because sessions are held in memory. Local copies have no usage limits.
 
 ## File and API limits
 
