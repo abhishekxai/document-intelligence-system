@@ -38,6 +38,16 @@ The local server keeps parsed documents, chat history, and cached analysis in me
 
 Updating the library starts a fresh conversation and clears analysis results so citations refer to the current files. Local retrieval needs no API key. The tokenizer downloads its vocabulary on first use. Running analysis sends your prompt, relevant extracted text or intermediate notes, and recent chat context when applicable to Anthropic.
 
+## Deploy on Render
+
+[Open the Render setup page](https://render.com/deploy?repo=https://github.com/abhishekxai/document-intelligence-system) and sign in. Render reads `render.yaml` and asks for three values:
+
+- `ANTHROPIC_API_KEY` for the AI features.
+- `TAVILY_API_KEY` for Web search.
+- `APP_PASSWORD`, a long password of your choice. Visitors enter it with any username. A hosted copy without one stays locked.
+
+Everyone with the password uses your API credits, so set a spending limit in the Claude Console. The free plan sleeps after 15 minutes without traffic, which clears documents and chats. Keep the service at one instance because sessions are held in memory. `APP_PASSWORD` is optional when you run the app locally.
+
 ## File and API limits
 
 - Each upload can be up to 25 MB. PDFs need selectable text or a text layer from OCR. Unlock password-protected PDFs before upload.

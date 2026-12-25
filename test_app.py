@@ -18,6 +18,7 @@ class WorkspaceTests(unittest.TestCase):
         self.addCleanup(app.sessions.clear)
         self.enterContext(patch.object(app, "API_KEY", "test"))
         self.enterContext(patch.object(app, "SEARCH_KEY", "test"))
+        self.enterContext(patch.object(app, "PASSWORD", ""))
         self.sdk = self.enterContext(patch.object(app, "Anthropic")).return_value.__enter__.return_value
         self.client = self.enterContext(TestClient(app.app, base_url="http://localhost"))
         self.complete = self.enterContext(patch.object(app.Analyst, "complete", return_value="Answer [S1]"))
@@ -39,6 +40,24 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(self.client.get("/").status_code, 200)
         self.assertEqual(self.client.get("/.env").status_code, 404)
         self.assertEqual(self.client.get("/hero.webm", headers={"range": "bytes=0-10"}).status_code, 206)
+
+    def test_shared_password(self):
+        with patch.object(app, "PASSWORD", "pässword"):
+            for auth in (None, ("me", "wrong"), ("pässword", "")):
+                response = self.client.get("/", auth=auth)
+                self.assertEqual(response.status_code, 401)
+                self.assertIn("Basic", response.headers["www-authenticate"])
+            for header in ("Basic !!!", "Basic", "Bearer abc"):
+                self.assertEqual(self.client.get("/", headers={"Authorization": header}).status_code, 401)
+            self.assertEqual(self.client.post("/api/session").status_code, 401)
+            self.assertEqual(self.client.get("/healthz").status_code, 200)
+            self.assertEqual(self.client.get("/", auth=("anyone", "pässword".encode())).status_code, 200)
+
+    def test_hosted_copy_requires_a_password(self):
+        with patch.object(app, "HOSTED", True):
+            self.assertEqual(self.client.get("/").status_code, 503)
+            self.assertEqual(self.client.post("/api/session").status_code, 503)
+            self.assertEqual(self.client.get("/healthz").status_code, 200)
 
     def test_chat_and_library(self):
         key = self.upload()["documents"][0]["id"]

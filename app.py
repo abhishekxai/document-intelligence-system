@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 from contextlib import asynccontextmanager
 import hashlib
 import json
@@ -25,7 +27,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware import Middleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse, StreamingResponse
+from starlette.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -48,6 +50,10 @@ def setting(name: str) -> str:
 
 API_KEY = setting("ANTHROPIC_API_KEY")
 SEARCH_KEY = setting("TAVILY_API_KEY")
+PASSWORD = setting("APP_PASSWORD")
+# Render sets these variables for every web service.
+HOSTED = bool(os.getenv("RENDER"))
+PUBLIC_HOST = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
 # Only rendered model text goes through this renderer. Links come from validated web sources.
 markdown = MarkdownIt("commonmark", {"html": False}).enable("table").disable(["image", "link", "autolink"])
 
@@ -307,14 +313,51 @@ async def api(request: Request) -> JSONResponse | StreamingResponse:
             workspace.updated = time.monotonic()
 
 
+class AccessGate:
+    """Require the shared password when one is set, and never serve a hosted copy without one."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        if scope["path"] == "/healthz":
+            response = PlainTextResponse("ok")
+        elif HOSTED and not PASSWORD:
+            response = PlainTextResponse("Set APP_PASSWORD on the server to enable access.", status_code=503)
+        elif PASSWORD and not self.allowed(Request(scope).headers.get("authorization", "")):
+            response = PlainTextResponse("Password required.", status_code=401, headers={
+                "WWW-Authenticate": 'Basic realm="DocIntel", charset="UTF-8"', "Cache-Control": "no-store",
+            })
+        else:
+            response = self.app
+        await response(scope, receive, send)
+
+    @staticmethod
+    def allowed(header: str) -> bool:
+        scheme, _, value = header.partition(" ")
+        if scheme.lower() != "basic":
+            return False
+        try:
+            # Any username works. Only the shared password is checked.
+            _, _, password = base64.b64decode(value, validate=True).partition(b":")
+        except (binascii.Error, ValueError):
+            return False
+        return secrets.compare_digest(password, PASSWORD.encode())
+
+
 app = Starlette(
     lifespan=lifespan,
     routes=[
         Route("/api/{action}", api, methods=["POST"]),
         Mount("/", StaticFiles(directory=ROOT / "static", html=True)),
     ],
-    middleware=[Middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])],
+    middleware=[
+        Middleware(AccessGate),
+        Middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", *filter(None, [PUBLIC_HOST])]),
+    ],
 )
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=8501)
+    uvicorn.run(app, host="0.0.0.0" if HOSTED else "127.0.0.1", port=int(os.getenv("PORT") or 8501))
