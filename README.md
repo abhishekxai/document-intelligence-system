@@ -2,6 +2,8 @@
 
 DocIntel is a local web app for chatting with documents, generating summaries, and comparing files with Anthropic's Claude Haiku 5.5 (`claude-haiku-5-5`). A Starlette API serves the HTML, CSS, and JavaScript workspace through Uvicorn. The animated light beam, pointer overlays, and fonts are bundled in `static/` from the supplied design reference. No frontend build is required.
 
+Developed by [Abhishek Yadav](https://github.com/abhishekxai).
+
 ## Run locally on Windows
 
 With [uv](https://docs.astral.sh/uv/) installed, open PowerShell in this folder and run the following commands.
@@ -30,6 +32,7 @@ Restart the server after changing keys. Open [DocIntel](http://127.0.0.1:8501) a
 - **Chat** uses local BM25 retrieval with a boost for adjacent terms such as full names. Choose documents in the message box and ask a question. Use the source button below a reply to inspect evidence. For list requests, the app reads selected passages in order up to 32,000 evidence tokens and asks for a smaller selection if necessary. Use the expand button for a full-page conversation and Escape to return.
 - **Web search** in Chat sends your question to Tavily and adds linked sources to Claude's answer. Turn it on to search with or without uploaded documents. [Tavily Search API](https://docs.tavily.com/documentation/api-reference/endpoint/search)
 - **Summary** starts with the main finding, followed by up to five key points. Supporting passages are available through the source button. Longer documents are summarized in sections before those notes are combined.
+- **How it works** shows an animated diagram of the retrieval pipeline, from uploaded file to cited answer. Select a step to jump to it.
 - **Compare** covers two to five files in a side-by-side Markdown table, followed by key agreements, differences, and gaps. You can enter a focus such as pricing, timelines, or policy changes.
 
 Chat, summaries, and comparisons stream into the workspace as Claude writes. While you wait, each step appears as it happens: searching files, searching the web, reading passages, and thinking. Large files show which part is being read. Repeating an unchanged summary or comparison reuses the stored result. The API also supports ordinary JSON responses for clients that omit the `Accept: application/x-ndjson` request header.

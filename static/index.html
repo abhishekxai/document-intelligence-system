@@ -5,10 +5,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#090a0c">
   <meta name="referrer" content="no-referrer">
+  <meta name="author" content="Abhishek Yadav">
   <title>DocIntel — Document Intelligence System</title>
   <link rel="icon" href="/mark.svg">
   <link rel="preload" as="font" href="/esbuild-medium.woff2" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
+  <script src="/pipeline.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -39,6 +41,7 @@
           <button data-mode="chat" aria-pressed="true"><i data-icon="chat"></i>Chat</button>
           <button data-mode="summary" aria-pressed="false"><i data-icon="summary"></i>Summary</button>
           <button data-mode="compare" aria-pressed="false"><i data-icon="compare"></i>Compare</button>
+          <button data-mode="how" aria-pressed="false"><i data-icon="flow"></i>How it works</button>
           <span id="line"></span>
         </div>
         <div id="chatOptions">
@@ -87,7 +90,47 @@
           </div>
         </form>
       </div>
+      <div id="how" hidden>
+        <div class="row how-head">
+          <div><h2>From file to answer</h2><p>Follow your data through the retrieval pipeline. Select any step to jump to it.</p></div>
+          <button type="button" id="flowMotion" class="outline"><i></i><span></span></button>
+        </div>
+        <div id="flow"></div>
+        <div class="steps">
+          <section>
+            <h3>When you upload</h3>
+            <ol>
+              <li><button type="button" data-step="0"><b>Read the file</b><span>Pages, paragraphs, tables and cells become plain text.</span></button></li>
+              <li><button type="button" data-step="1"><b>Split into passages</b><span>Long text is cut into pieces of up to 640 tokens.</span></button></li>
+              <li><button type="button" data-step="2"><b>Pick out the words</b><span>Common words such as “the” are dropped and the rest are counted.</span></button></li>
+              <li><button type="button" data-step="3"><b>Build the index</b><span>The counts go into a search index held in memory.</span></button></li>
+            </ol>
+          </section>
+          <section>
+            <h3>When you ask</h3>
+            <ol start="5">
+              <li><button type="button" data-step="4"><b>Read your question</b><span>It is reduced to key words in the same way.</span></button></li>
+              <li><button type="button" data-step="5"><b>Score the passages</b><span>BM25 ranks every passage. Rare matching words count most.</span></button></li>
+              <li><button type="button" data-step="6"><b>Keep the best</b><span>Up to six passages move on.</span></button></li>
+              <li><button type="button" data-step="7"><b>Build the prompt</b><span>Your question and the passages are combined, with web results if you turn them on.</span></button></li>
+              <li><button type="button" data-step="8"><b>Ask Claude</b><span>Claude Haiku 5.5 reads that evidence.</span></button></li>
+              <li><button type="button" data-step="9"><b>Stream the answer</b><span>Words appear as they are written, with sources to check.</span></button></li>
+            </ol>
+          </section>
+        </div>
+        <div class="facts">
+          <section><h3>Summary and Compare</h3><p>These read every passage instead of only the best matches. Long files are condensed in parts first. Summary uses one file, and Compare uses two to five.</p></section>
+          <section><h3>Where your data goes</h3><p>Files stay in the server's memory and are never saved to disk. Relevant text goes to Claude when you run an analysis. Web search sends your question to Tavily. Sessions end after two idle hours or a server restart.</p></section>
+        </div>
+      </div>
     </section>
+    <footer>
+      <a href="https://github.com/abhishekxai" target="_blank" rel="noopener noreferrer">
+        <span class="monogram" aria-hidden="true">AY</span>
+        <span>Developed by <strong>Abhishek Yadav</strong></span>
+        <small>GitHub ↗</small>
+      </a>
+    </footer>
   </main>
   <dialog id="picker" aria-labelledby="pickerTitle">
     <div class="row"><h2 id="pickerTitle">Chat sources</h2><button class="round" data-close aria-label="Close sources"><i data-icon="close"></i></button></div>
@@ -104,15 +147,6 @@
     <p>Adding or removing files clears the current chat and analysis.</p>
     <div id="fileList"></div>
     <button class="primary" data-upload><i data-icon="upload"></i>Upload documents</button>
-  </dialog>
-  <dialog id="help" aria-labelledby="helpTitle">
-    <div class="row"><h2 id="helpTitle">How it works</h2><button class="round" data-close aria-label="Close help"><i data-icon="close"></i></button></div>
-    <h3>Choose your sources</h3>
-    <p>Drop files anywhere or use Upload documents. PDFs need selectable text. Manage files in the library. Changing the library resets chat and analysis.</p>
-    <h3>Ask, summarize, or compare</h3>
-    <p>Chat searches selected files. Summary uses one file. Compare uses two to five files and can focus on a topic. Expand the sources below an answer to check excerpts.</p>
-    <h3>Where your data goes</h3>
-    <p>Files are processed locally in memory. Analysis sends your prompt and relevant text to Claude. Web search sends your question to Tavily and can be used without files. Sessions expire after two hours of inactivity or a server restart.</p>
   </dialog>
   <div id="drop" hidden>Drop files to add them to your library</div>
 </body>

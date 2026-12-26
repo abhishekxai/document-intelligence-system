@@ -11,6 +11,8 @@ const icons = {
   chat: 'M21 11.5a9 9 0 0 1-9 9q-2.3 0-4.2-1L3 21l1.4-4.7A9 9 0 1 1 21 11.5ZM8 10h8m-8 4h5',
   summary: 'M5 4a2 2 0 0 1 2-2h7l5 5v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2ZM14 2v6h5M9 12h6m-6 4h5',
   compare: 'M3 4h7v16H3zM14 4h7v16h-7z',
+  flow: 'M3 4h6v6H3zM15 14h6v6h-6zM6 10v4q0 3 3 3h6',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6m4-6v6',
   globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-8 10 0 20 8-10 0-20',
   down: 'M6 9l6 6 6-6',
   date: 'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4',
@@ -42,10 +44,14 @@ function syncMotion() {
   $('#motion').setAttribute('aria-label', label);
   $('#motion').title = label;
   setIcon($('#motion i'), paused ? 'play' : 'pause');
+  setIcon($('#flowMotion i'), paused ? 'play' : 'pause');
+  $('#flowMotion span').textContent = paused ? 'Play' : 'Pause';
+  $('#flowMotion').setAttribute('aria-label', label);
+  pipeline.pause(paused);
   if (paused || document.hidden || desk.classList.contains('expanded')) video.pause();
   else video.play().catch(() => {});
 }
-$('#motion').onclick = () => { paused = !paused; syncMotion(); };
+$('#motion').onclick = $('#flowMotion').onclick = () => { paused = !paused; syncMotion(); };
 reduced.onchange = () => { paused = reduced.matches; syncMotion(); };
 document.addEventListener('visibilitychange', syncMotion);
 syncMotion();
@@ -182,7 +188,10 @@ function library() {
   $('#library').showModal();
 }
 $('#libraryButton').onclick = library;
-$('#helpButton').onclick = () => $('#help').showModal();
+$('#helpButton').onclick = () => {
+  setMode('how');
+  desk.scrollIntoView({behavior: paused ? 'instant' : 'smooth', block: 'start'});
+};
 all('[data-close]').forEach(button => button.onclick = () => button.closest('dialog').close());
 all('dialog').forEach(dialog => dialog.onclick = event => {
   if (event.target === dialog && !dialog.matches(':hover')) dialog.close();
@@ -191,6 +200,7 @@ all('dialog').forEach(dialog => dialog.onclick = event => {
 function upload(files) {
   if (!files.length || busy) return;
   $('dialog[open]')?.close();
+  if (mode === 'how') setMode('chat');
   showDesk();
   task('Reading files…', async () => {
     const notices = [];
@@ -480,16 +490,27 @@ function renderResults() {
 }
 function controls() {
   const n = choices[mode]?.length || 0;
-  all('[data-upload],[data-mode],[data-prompt],#scope,#clear,#focus,#web,#question').forEach(el => el.disabled = busy);
+  all('[data-upload],[data-mode],[data-prompt],#helpButton,#scope,#clear,#focus,#web,#question').forEach(el => el.disabled = busy);
   all('#choices input').forEach(el => el.disabled = busy || (mode === 'compare' && !el.checked && n >= config.maxCompare));
   $('#send').disabled = busy || !question.value.trim();
   $('#run').disabled = busy || n < (mode === 'compare' ? 2 : 1);
 }
 function render() {
   $('#count').textContent = docs.length;
+  const how = mode === 'how';
+  $('#panel').hidden = how;
+  $('#how').hidden = !how;
+  pipeline.show(how);
+  if (how) {
+    desk.dataset.mode = mode;
+    all('.tabs [data-mode]').forEach(tab => tab.setAttribute('aria-pressed', tab.dataset.mode === mode));
+    controls();
+    align();
+    return;
+  }
   const prompt = {chat:'Drop documents here or ',summary:'Drop a file to summarize or ',compare:'Drop 2–5 files to compare or '};
   $('#dropLabel').replaceChildren(prompt[mode], node('u','browse files'));
-  all('[data-mode]').forEach(tab => tab.setAttribute('aria-pressed', tab.dataset.mode === mode));
+  all('.tabs [data-mode]').forEach(tab => tab.setAttribute('aria-pressed', tab.dataset.mode === mode));
   desk.dataset.mode = mode;
   $('#selection').hidden = !docs.length || mode === 'chat';
   $(mode === 'chat' ? '#pickerContent' : '#selection').append($('#choices'));
@@ -506,13 +527,14 @@ function render() {
   controls();
   align();
 }
-all('[data-mode]').forEach(tab => tab.onclick = () => {
-  if (mode === tab.dataset.mode) return;
-  mode = tab.dataset.mode;
+function setMode(next) {
+  if (busy || mode === next) return;
+  mode = next;
   message();
   render();
-  if (!paused) $('#panel').animate([{opacity:.35,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:240});
-});
+  if (!paused) $(mode === 'how' ? '#how' : '#panel').animate([{opacity:.35,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:240});
+}
+all('.tabs [data-mode]').forEach(tab => tab.onclick = () => setMode(tab.dataset.mode));
 $('#web').onclick = () => {
   if (!config.web) return message('Set TAVILY_API_KEY in .env and restart the server to enable web search.');
   web = !web;
